@@ -1,0 +1,108 @@
+#include "mod_vpad_dish.as"
+
+	;hsp3dish.iniの設定
+	screen 0,512,512	; 縦横対応のため正方形
+
+	;キー表示用
+	keylbls="←,↑,→,↓,Spc,Ent,Ctrl,ESC,LClk,RClk,Tab,Z,X,C,A,W,D,S"
+	sdim keylbl,5,18
+	i=0:repeat 18:getstr keylbl(cnt),keylbls,i,',':i+=strsize:loop
+	
+	;VPADタイプ切り替え
+	vptype(0)=0:vptstr(0)="0=標準PAD"
+	vptype(1)=1:vptstr(1)="1=右操作"
+	vptype(2)=2:vptstr(2)="2=上部PAD"
+	vptype(3)=1+2:vptstr(3)="1+2=上部PAD右操作"
+	vptype(4)=4:vptstr(4)="4=移動のみ"
+	vptype(5)=1+4:vptstr(5)="1+4=右操作移動のみ"
+	vptype(6)=1+2+4:vptstr(6)="1+2+4=上部右操作移動のみ"
+	vptype(7)=8:vptstr(7)="8=ダブルPAD"
+	vptype(8)=2+8:vptstr(8)="2+8=上部ダブルPAD"
+	vptype(9)=4+8:vptstr(9)="4+8=移動のみ(A/W/D/S)"
+	vt=7
+	
+	;
+	;	バーチャルパッドで画像を動かす
+	;
+*init
+	hspvpad_init 1,vptype(vt)+64	; バーチャルパッドの初期化
+	
+	msy=0:py=16:if vptype(vt)&2:msy=ginfo_sy/10*7:py=ginfo_sy-80
+	hspvpad_addkey ginfo_sx-80,py,512,3	; 左クリック
+
+	celload "testchr.png"		; 元画像ファイル
+	face=stat					; 元画像のIDを保存
+	celdiv face,64,64
+
+	cx=ginfo_sx/2:cy=ginfo_sy/2
+	mx(0)=cx+100				; X座標
+	my(0)=cy					; Y座標
+	mx(1)=cx-164				; X座標
+	my(1)=cy					; Y座標
+	msp=4						; スピード
+	offkey=0
+*main
+	stick key,256+15+$3C000			; キー入力＋(A/W/D/S)追加
+	hspvpad_key key,256+15+$3C000	; バーチャルパッドのキーを読み取る
+
+	if key=0&offkey=0:offkey=1
+	if offkey=0:goto *skip_key
+	
+	if key&512{					; VPAD切り替え
+		vt+:if vt>9:vt=0
+		goto *init
+	}
+
+	repeat 2
+	if cnt=0{
+		if key&1 : mx(0)=mx(0)-msp
+		if key&4 : mx(0)=mx(0)+msp
+		if key&2 : my(0)=my(0)-msp
+		if key&8 : my(0)=my(0)+msp
+	}else{
+		if key&$04000 : mx(1)=mx(1)-msp
+		if key&$10000 : mx(1)=mx(1)+msp
+		if key&$08000 : my(1)=my(1)-msp
+		if key&$20000 : my(1)=my(1)+msp
+	}
+	mx(cnt)=limit(mx(cnt),-32,ginfo_sx-32)	;画面内のみ
+	my(cnt)=limit(my(cnt),-32,ginfo_sy-32)	;画面内のみ
+	loop
+
+	if key&16 : ksp++:if ksp>9:ksp=0	;レ
+	if key&2048 : kz++:if kz>9:kz=0	;○
+	if key&4096 : kx++:if kx>9:kx=0	;△
+	if key&8192 : kc++:if kc>9:kc=0	;×
+*skip_key
+	
+	redraw 0					; 描画始め
+
+	color 0,0,64
+	boxf						; 背景を消す
+
+	gmode 2						; 透明色ありの指定
+	color 255:line mx(0)+32,my(0)+32,mx(1)+32,my(1)+32
+	repeat 2
+		pos mx(cnt),my(cnt)		; 表示位置の設定
+		celput face,cnt			; 画像コピー
+	loop
+
+	color 255,0,255
+	hspvpad_put mykey				; バーチャルパッドを表示する
+
+	color 255,255,255
+	font "",20
+	pos 0,msy:mes "VPAD: "+vptstr(vt)
+	mes strf("key(hex): 0x%08X レ:%d ○:%d △:%d ×:%d",key,ksp,kz,kx,kc)
+	s="":i=key
+	repeat 18
+		if i&1:s+=strf("[%s](0x%X)\n",keylbl(cnt),1<<cnt)
+		i=i>>1
+	loop
+	mes s
+
+	redraw 1					; 描画終わり
+	await 20
+
+	goto *main
+
